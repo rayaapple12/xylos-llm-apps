@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- PDF RAG sidebar sliders for chunk size (200 to 2000 characters) and chunk
+  overlap (0 to 200 characters, always below the chunk size).
+
+- PDF text extraction using pypdf, including PDFs with compressed content streams.
+
+### Fixed
+
+- PDF RAG chunking now rejects invalid chunk size and overlap values instead
+of hanging or skipping text.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

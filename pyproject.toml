@@ -16,6 +16,7 @@ include = ["xylos_llm*"]
 dev = [
     "pytest==8.3.4",
     "streamlit==1.40.0",
+    "pypdf==7.3.0",
     "ruff==0.17.6",
 ]
 
