@@ -17,9 +17,24 @@ Expand **Retrieved passages** under the answer to see the exact chunks
 sent to Ollama. Compare the answer with those excerpts when you need to
 verify a detail.
 
-PDF text extraction is intentionally simple and works best with
-text-based PDFs. You can also paste text directly instead of uploading
-a file.
+PDF text is extracted from uploaded files using pypdf. Text-based PDFs are
+supported, but scanned or image-only PDFs may not contain extractable text.
+You can also paste text directly instead of uploading a file.
+
+## Chunking
+
+Two sliders in the sidebar control how the document is split before
+retrieval. Both are measured in characters.
+
+- **Chunk size** - 200 to 2000 characters (default 500). Smaller chunks
+  give more focused passages; larger chunks give the model more context
+  per passage.
+- **Chunk overlap** - 0 to 200 characters (default 50). Text repeated
+  between neighbouring chunks, so facts near a boundary are not cut in
+  half. Overlap is always kept below the chunk size.
+
+The top 3 matching chunks are sent to Ollama, so very small chunks also
+mean less context in each answer.
 
 ## Config
 

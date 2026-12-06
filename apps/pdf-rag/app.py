@@ -7,10 +7,12 @@ results use text-based PDFs or paste text directly.
 
 Run: streamlit run app.py (from this folder)
 """
-
 import os
 import re
 import sys
+from io import BytesIO
+
+from pypdf import PdfReader
 
 sys.path.insert(
     0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -21,10 +23,30 @@ from xylos_llm.client import OllamaClient, get_model
 DEFAULT_MODEL = "llama3.2"
 CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50
+CHUNK_SIZE_MIN = 200
+CHUNK_SIZE_MAX = 2000
+CHUNK_OVERLAP_LIMIT = 200
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def max_overlap(chunk_size):
+    """Largest overlap allowed for a chunk size (pure function)."""
+    return min(CHUNK_OVERLAP_LIMIT, chunk_size - 1)
 
 
 def chunk_text(text, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
-    """Split text into overlapping chunks (pure function)."""
+    """Split text into overlapping chunks (pure function).
+
+    Raises ValueError unless chunk_size is an int >= 1 and overlap is an
+    int with 0 <= overlap < chunk_size.
+    """
+    if not _is_int(chunk_size) or chunk_size < 1:
+        raise ValueError("chunk_size must be an integer of at least 1")
+    if not _is_int(overlap) or not 0 <= overlap < chunk_size:
+        raise ValueError("overlap must be an integer from 0 to chunk_size - 1")
     text = " ".join(text.split())
     if not text:
         return []
@@ -68,6 +90,16 @@ def build_prompt(chunks, question):
 
 
 def extract_text_from_pdf_bytes(data):
+    """Extract text from PDF bytes using pypdf."""
+    reader = PdfReader(BytesIO(data))
+    parts = []
+
+    for page in reader.pages:
+        page_text = page.extract_text() or ""
+        if page_text.strip():
+            parts.append(page_text)
+
+    return "\n".join(parts)
     """Best-effort text extraction from simple text-based PDFs.
 
     Pulls text shown with the Tj operator. This covers many PDFs made
@@ -95,7 +127,10 @@ def smoke_check():
     assert "Dogs" in top[0]
     prompt = build_prompt(top, "What are dogs like?")
     assert "Dogs" in prompt and "What are dogs like?" in prompt
-    assert extract_text_from_pdf_bytes(b"(hello) Tj") == "hello"
+    custom = chunk_text(text, chunk_size=200, overlap=20)
+    assert all(len(c) <= 200 for c in custom)
+    assert all(a[-20:] == b[:20] for a, b in zip(custom, custom[1:]))
+    assert max_overlap(200) == 199 and max_overlap(500) == CHUNK_OVERLAP_LIMIT
     assert get_model()
     return True
 
@@ -112,6 +147,14 @@ def main():
             "Ollama is not running. Start it with `ollama serve` and pull a "
             "model with `ollama pull llama3.2`."
         )
+
+    chunk_size = st.sidebar.slider(
+        "Chunk size (characters)", CHUNK_SIZE_MIN, CHUNK_SIZE_MAX, CHUNK_SIZE, 50
+    )
+    cap = max_overlap(chunk_size)
+    overlap = st.sidebar.slider(
+        "Chunk overlap (characters)", 0, cap, min(CHUNK_OVERLAP, cap), 1
+    )
 
     uploaded = st.file_uploader("Upload a PDF or text file", type=["pdf", "txt"])
     pasted = st.text_area("Or paste text here", height=150)
@@ -131,7 +174,11 @@ def main():
         if not text.strip():
             st.error("Add a document or paste some text first.")
         else:
-            chunks = chunk_text(text)
+            try:
+                chunks = chunk_text(text, chunk_size=chunk_size, overlap=overlap)
+            except ValueError as exc:
+                st.error(str(exc))
+                return
             top = retrieve(chunks, question)
             if not top:
                 st.info("No relevant passage found in the document.")
